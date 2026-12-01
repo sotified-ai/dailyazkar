@@ -1,11 +1,21 @@
+import { useState, useEffect } from "react";
 import { quranSurahs } from "@/data/quran-data";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { SEOHead } from "@/components/seo-head";
 import { AdSense } from "@/components/adsense";
 import { Link } from "wouter";
+import type { QuranScript } from "@/pages/surah-detail";
 
 export default function Quran() {
+  const [script, setScript] = useState<QuranScript>(() => {
+    if (typeof window === "undefined") return "uthmani";
+    return localStorage.getItem("quran-pref-script") === "indopak" ? "indopak" : "uthmani";
+  });
+
+  useEffect(() => {
+    localStorage.setItem("quran-pref-script", script);
+  }, [script]);
   const structuredData = {
     "@context": "https://schema.org",
     "@type": "WebPage",
@@ -135,6 +145,36 @@ export default function Quran() {
         </div>
 
         <AdSense className="my-8" />
+
+        {/* Script Selector */}
+        <div className="max-w-7xl mx-auto mb-8 flex flex-col sm:flex-row items-center justify-between gap-4 glassmorphism rounded-2xl px-6 py-4">
+          <div className="text-center sm:text-left">
+            <h3 className="text-base font-semibold text-gray-800 dark:text-white">
+              Quran Reading Script
+            </h3>
+            <p className="text-xs text-gray-600 dark:text-gray-400">
+              Choose between Uthmani (Madani) and IndoPak (Subcontinent Nastaleeq) script
+            </p>
+          </div>
+          <div
+            className="flex items-center gap-1 bg-white/70 dark:bg-gray-900/60 p-1 rounded-full border border-emerald-200/60 dark:border-emerald-800/40"
+            role="group"
+            aria-label="Default Quran Script"
+          >
+            <button
+              onClick={() => setScript("uthmani")}
+              className={`px-4 py-1.5 rounded-full text-sm font-semibold transition-all ${script === "uthmani" ? "bg-emerald-600 text-white shadow-sm" : "text-gray-600 dark:text-gray-300 hover:bg-emerald-50 dark:hover:bg-gray-800"}`}
+            >
+              Uthmani
+            </button>
+            <button
+              onClick={() => setScript("indopak")}
+              className={`px-4 py-1.5 rounded-full text-sm font-semibold transition-all ${script === "indopak" ? "bg-emerald-600 text-white shadow-sm" : "text-gray-600 dark:text-gray-300 hover:bg-emerald-50 dark:hover:bg-gray-800"}`}
+            >
+              IndoPak
+            </button>
+          </div>
+        </div>
 
         {/* Surah List */}
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-7xl mx-auto">

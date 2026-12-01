@@ -1,5 +1,13 @@
 @import url('https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@400;600;700&family=Noto+Nastaliq+Urdu:wght@400;700&display=swap');
 
+@font-face {
+  font-family: 'IndoPak';
+  src: url('/fonts/indopak-nastaleeq.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -78,6 +86,11 @@
 @layer components {
   .font-arabic {
     font-family: 'Amiri', serif;
+  }
+
+  .font-indopak {
+    font-family: 'IndoPak', 'Amiri', serif;
+    letter-spacing: 0;
   }
 
   .font-urdu {

@@ -10,6 +10,25 @@ import { RelatedContent } from "@/components/related-content";
 
 const ITEMS_PER_PAGE = 20;
 
+export type QuranScript = "uthmani" | "indopak";
+
+interface IndopakSurahData {
+    bismillah: string;
+    verses: Record<string, string>;
+}
+
+const indopakCache = new Map<number, IndopakSurahData>();
+
+function getInitialScript(): QuranScript {
+    if (typeof window === "undefined") return "uthmani";
+    const urlScript = new URLSearchParams(window.location.search).get("script")?.toLowerCase();
+    if (urlScript === "indopak" || urlScript === "uthmani") {
+        return urlScript;
+    }
+    const saved = localStorage.getItem("quran-pref-script");
+    return saved === "indopak" ? "indopak" : "uthmani";
+}
+
 export default function SurahDetail() {
     const [match, params] = useRoute("/quran/surahs/:number");
     const [_location, setLocation] = useLocation();
@@ -26,6 +45,11 @@ export default function SurahDetail() {
     const [showArabic, setShowArabic] = useState(true);
     const [showUr, setShowUr] = useState(false);
     const [showEn, setShowEn] = useState(false);
+    const [script, setScript] = useState<QuranScript>(getInitialScript);
+    const [indopakData, setIndopakData] = useState<IndopakSurahData | null>(() =>
+        indopakCache.get(surahNumber) ?? null
+    );
+    const [isLoadingScript, setIsLoadingScript] = useState(false);
 
     // Customization States (1 to 5)
     const [fontSizeLevel, setFontSizeLevel] = useState(3);
@@ -47,6 +71,16 @@ export default function SurahDetail() {
         const savedFontSize = localStorage.getItem('quran-fontsize-level');
         if (savedFontSize !== null) setFontSizeLevel(parseInt(savedFontSize));
 
+        const urlScript = new URLSearchParams(window.location.search).get("script")?.toLowerCase();
+        if (urlScript === "indopak" || urlScript === "uthmani") {
+            setScript(urlScript);
+        } else {
+            const savedScript = localStorage.getItem('quran-pref-script');
+            if (savedScript === 'indopak' || savedScript === 'uthmani') {
+                setScript(savedScript);
+            }
+        }
+
         // Restore last-read verse bookmark
         const savedVerse = localStorage.getItem(`quran-lastread-${surahNumber}`);
         setLastReadVerse(savedVerse ? parseInt(savedVerse) : null);
@@ -57,7 +91,49 @@ export default function SurahDetail() {
         localStorage.setItem('quran-pref-en', showEn.toString());
         localStorage.setItem('quran-pref-ur', showUr.toString());
         localStorage.setItem('quran-fontsize-level', fontSizeLevel.toString());
-    }, [showEn, showUr, fontSizeLevel]);
+        localStorage.setItem('quran-pref-script', script);
+    }, [showEn, showUr, fontSizeLevel, script]);
+
+    // Lazy-load IndoPak surah text when IndoPak script is active
+    useEffect(() => {
+        if (script !== "indopak" || surahNumber < 1 || surahNumber > 114) {
+            setIsLoadingScript(false);
+            return;
+        }
+
+        const cached = indopakCache.get(surahNumber);
+        if (cached) {
+            setIndopakData(cached);
+            setIsLoadingScript(false);
+            return;
+        }
+
+        let cancelled = false;
+        setIndopakData(null);
+        setIsLoadingScript(true);
+
+        fetch(`/data/quran-indopak/${surahNumber}.json`)
+            .then((res) => {
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return res.json() as Promise<IndopakSurahData>;
+            })
+            .then((data) => {
+                indopakCache.set(surahNumber, data);
+                if (!cancelled) {
+                    setIndopakData(data);
+                    setIsLoadingScript(false);
+                }
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setIsLoadingScript(false);
+                }
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [script, surahNumber]);
 
     // Scroll to top of content when page changes
     useEffect(() => {
@@ -122,6 +198,13 @@ export default function SurahDetail() {
     };
 
     const showTranslation = showEn || showUr;
+    const useIndopak = script === "indopak" && indopakData !== null;
+    const arabicFontClass = useIndopak ? "font-indopak" : "font-arabic";
+    const getVerseText = (verse: { number: number; text: string }) =>
+        useIndopak ? (indopakData.verses[String(verse.number)] ?? verse.text) : verse.text;
+    const bismillahText = useIndopak
+        ? indopakData.bismillah
+        : (surahNumber === 9 ? "" : surahContent?.bismillah ?? "");
 
     // Mark a verse as last-read
     const markVerse = useCallback((verseNumber: number) => {
@@ -210,7 +293,7 @@ export default function SurahDetail() {
                             <p className="text-amber-800/60 dark:text-amber-200/40 text-sm font-arabic mt-0.5 tracking-widest">{surahInfo.nameArabic}</p>
                         </div>
 
-                        {/* Controls: font size + translation toggle */}
+                        {/* Controls: font size + script toggle + translation toggle */}
                         <div className="flex flex-wrap items-center justify-center gap-2">
 
                             {/* Font size control */}
@@ -231,6 +314,31 @@ export default function SurahDetail() {
                                     title="Increase Font Size"
                                 >
                                     <i className="fas fa-plus text-xs"></i>
+                                </button>
+                            </div>
+
+                            {/* Script toggle: Uthmani vs IndoPak */}
+                            <div
+                                className="flex items-center gap-1 bg-white/50 dark:bg-muted/50 p-1 rounded-full border border-border/50 shadow-sm"
+                                role="group"
+                                aria-label="Quran Script"
+                            >
+                                <button
+                                    onClick={() => setScript("uthmani")}
+                                    className={`px-3.5 py-1.5 md:px-4 md:py-2 rounded-full text-xs md:text-sm font-semibold transition-all ${script === "uthmani" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-muted/50"}`}
+                                    title="Uthmani (Madani) Script"
+                                >
+                                    Uthmani
+                                </button>
+                                <button
+                                    onClick={() => setScript("indopak")}
+                                    className={`px-3.5 py-1.5 md:px-4 md:py-2 rounded-full text-xs md:text-sm font-semibold transition-all flex items-center gap-1.5 ${script === "indopak" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-muted/50"}`}
+                                    title="IndoPak (Subcontinent Nastaleeq) Script"
+                                >
+                                    <span>IndoPak</span>
+                                    {isLoadingScript && (
+                                        <i className="fas fa-circle-notch fa-spin text-[10px]" aria-hidden="true"></i>
+                                    )}
                                 </button>
                             </div>
 
@@ -324,14 +432,14 @@ export default function SurahDetail() {
                             )}
 
                             {/* Bismillah — only on page 1 */}
-                            {surahContent?.bismillah && currentPage === 1 && (
+                            {bismillahText && currentPage === 1 && (
                                 <div className="flex justify-center mb-10 md:mb-14">
                                     <div className="bg-amber-100/40 dark:bg-amber-900/40 px-10 py-5 rounded-2xl border border-amber-200/50 dark:border-amber-700/40">
                                         <p
-                                            className={`${getArabicFontSizeClass()} font-arabic font-bold text-zinc-900 dark:text-zinc-100 drop-shadow-sm tracking-wide text-center leading-[2.4]`}
+                                            className={`${getArabicFontSizeClass()} ${arabicFontClass} font-bold text-zinc-900 dark:text-zinc-100 drop-shadow-sm text-center leading-[2.4]`}
                                             dir="rtl"
                                         >
-                                            {surahContent.bismillah}
+                                            {bismillahText}
                                         </p>
                                     </div>
                                 </div>
@@ -380,10 +488,10 @@ export default function SurahDetail() {
                                                     {/* Arabic — right column on desktop */}
                                                     <div className="w-full lg:w-1/2 xl:w-[55%]">
                                                         <p
-                                                            className={`${getArabicFontSizeClass()} font-arabic font-medium text-zinc-900 dark:text-zinc-100 leading-[2.8] md:leading-[3.2] text-right select-none`}
+                                                            className={`${getArabicFontSizeClass()} ${arabicFontClass} font-medium text-zinc-900 dark:text-zinc-100 leading-[2.8] md:leading-[3.2] text-right select-none`}
                                                             dir="rtl"
                                                         >
-                                                            {verse.text}
+                                                            {getVerseText(verse)}
                                                         </p>
                                                     </div>
 
@@ -433,7 +541,7 @@ export default function SurahDetail() {
                                         })}
                                         {/* Continuous text paragraph with clickable verse markers */}
                                         <p
-                                            className={`${getArabicFontSizeClass()} font-arabic font-medium text-zinc-900 dark:text-zinc-100 leading-[3] md:leading-[3.5] pb-8 select-none`}
+                                            className={`${getArabicFontSizeClass()} ${arabicFontClass} font-medium text-zinc-900 dark:text-zinc-100 leading-[3] md:leading-[3.5] pb-8 select-none`}
                                             dir="rtl"
                                             style={{ textAlign: 'justify', textAlignLast: 'center' }}
                                         >
@@ -441,7 +549,7 @@ export default function SurahDetail() {
                                                 const isLastRead = lastReadVerse === verse.number;
                                                 return (
                                                     <span key={verse.number} className={`inline ${isLastRead ? 'bg-amber-200/40 dark:bg-amber-500/25 rounded px-0.5' : ''}`}>
-                                                        {verse.text}
+                                                        {getVerseText(verse)}
                                                         <span
                                                             onClick={() => markVerse(verse.number)}
                                                             className="inline-flex items-center justify-center mx-2 mt-1 align-middle h-fit translate-y-[-0.1em] cursor-pointer"
